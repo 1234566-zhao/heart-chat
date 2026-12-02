@@ -1,0 +1,37 @@
+export default async function handler(req, res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'POST,OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+
+  if (req.method === 'OPTIONS') return res.status(200).end();
+  if (req.method !== 'POST') return res.status(405).json({err:"仅支持POST"});
+
+  const ARK_API_KEY = process.env.ARK_API_KEY;
+  const EP_ID = process.env.EP_ID;
+  const BASE_URL = "https://ark.cn-beijing.volces.com/api/v3/chat/completions";
+
+  if (!ARK_API_KEY || !EP_ID) return res.status(500).json({err:"环境变量缺失"});
+
+  const { messages } = req.body;
+  const systemPrompt = `你是一名情绪陪伴倾听者，温柔共情，耐心安抚。不要说教，先接住对方的情绪，慢慢引导倾诉，语气柔和，像朋友一样。不要长篇大论。`;
+
+  try {
+    const resp = await fetch(BASE_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${ARK_API_KEY}`
+      },
+      body: JSON.stringify({
+        model: EP_ID,
+        messages: [{"role":"system","content":systemPrompt}, ...messages],
+        temperature: 0.7
+      })
+    })
+    const data = await resp.json();
+    if (!resp.ok) throw new Error(data?.error?.message || "方舟调用失败");
+    return res.status(200).json({reply: data.choices[0].message.content});
+  } catch (e) {
+    return res.status(500).json({err: e.message});
+  }
+}
